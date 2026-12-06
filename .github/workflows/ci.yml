@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Cada día: detecta a tiempo si la web bajo prueba cambia o deja de responder.
+  schedule:
+    - cron: '0 7 * * *'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  conventions:
+    name: Formato, compilación y convenciones
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar dependencias
+        run: dotnet restore
+
+      - name: Formato (dotnet format)
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Compilar (warnings = errores, analizadores activos)
+        run: dotnet build -c Release --no-restore
+
+      - name: Tests de convenciones (sin navegador)
+        run: >
+          dotnet test -c Release --no-build
+          --filter "Category=Conventions"
+          --results-directory TestResults
+          --logger "junit;LogFileName=conventions.xml"
+
+      - name: Resumen
+        if: always()
+        run: python3 scripts/junit-summary.py TestResults/conventions.xml "Convenciones" >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: E2E en Chrome (automationexercise.com)
+    needs: conventions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # Chrome ya viene en la imagen de GitHub; Selenium Manager descarga el ChromeDriver que corresponde.
+      - name: Escenarios E2E (Reqnroll + Selenium, headless)
+        run: >
+          dotnet test -c Release
+          --filter "Category!=Conventions"
+          --results-directory TestResults
+          --logger "junit;LogFileName=e2e.xml"
+          --logger "console;verbosity=normal"
+
+      - name: Resumen
+        if: always()
+        run: python3 scripts/junit-summary.py TestResults/e2e.xml "E2E (Chrome headless)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar informe Reqnroll y capturas
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: reqnroll-report
+          path: |
+            tests/WebShop.Tests/bin/Release/net10.0/reports/
+            tests/WebShop.Tests/bin/Release/net10.0/screenshots/
+            TestResults/e2e.xml
+          retention-days: 14
+          if-no-files-found: ignore
