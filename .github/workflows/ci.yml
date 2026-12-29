@@ -65,17 +65,37 @@ jobs:
           global-json-file: global.json
 
       # Chrome ya viene en la imagen de GitHub; Selenium Manager descarga el ChromeDriver que corresponde.
+      # automationexercise.com es una web pública de práctica que a veces tarda o falla un momento.
+      # Los escenarios que fallan se repiten una vez: si pasan, fue un fallo pasajero de la web (queda
+      # en el resumen como aviso); si vuelven a fallar, el job falla.
       - name: Escenarios E2E (Reqnroll + Selenium, headless)
-        run: >
-          dotnet test -c Release
-          --filter "Category!=Conventions"
-          --results-directory TestResults
-          --logger "junit;LogFileName=e2e.xml"
-          --logger "console;verbosity=normal"
+        run: |
+          set +e
+          dotnet test -c Release \
+            --filter "Category!=Conventions" \
+            --results-directory TestResults \
+            --logger "junit;LogFileName=e2e.xml" \
+            --logger "console;verbosity=normal"
+          status=$?
+          if [ "$status" -eq 0 ]; then exit 0; fi
+
+          failed=$(python3 scripts/failed-tests-filter.py TestResults/e2e.xml)
+          if [ -z "$failed" ]; then exit "$status"; fi  # falló sin escenarios fallidos (p. ej. compilación)
+
+          echo "::warning::Fallaron escenarios E2E; se repiten una vez para descartar un fallo pasajero de la web."
+          dotnet test -c Release --no-build \
+            --filter "(Category!=Conventions)&($failed)" \
+            --results-directory TestResults \
+            --logger "junit;LogFileName=e2e-retry.xml" \
+            --logger "console;verbosity=normal"
 
       - name: Resumen
         if: always()
-        run: python3 scripts/junit-summary.py TestResults/e2e.xml "E2E (Chrome headless)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/junit-summary.py TestResults/e2e.xml "E2E (Chrome headless)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f TestResults/e2e-retry.xml ]; then
+            python3 scripts/junit-summary.py TestResults/e2e-retry.xml "Reintento de los escenarios fallidos" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publicar informe Reqnroll y capturas
         if: always()
@@ -86,5 +106,6 @@ jobs:
             tests/WebShop.Tests/bin/Release/net10.0/reports/
             tests/WebShop.Tests/bin/Release/net10.0/screenshots/
             TestResults/e2e.xml
+            TestResults/e2e-retry.xml
           retention-days: 14
           if-no-files-found: ignore

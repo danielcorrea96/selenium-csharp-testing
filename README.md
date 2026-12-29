@@ -101,7 +101,8 @@ y las capturas de los escenarios fallidos en `.../screenshots/`.
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada push y PR, y cada día a las 07:00 UTC:
 
 1. **Formato, compilación y convenciones**: `dotnet format`, build con warnings como errores y tests de convenciones.
-2. **E2E en Chrome**: todos los escenarios en headless. El resumen sale en la página de la ejecución y el
+2. **E2E en Chrome**: todos los escenarios en headless. Los que fallan se repiten una vez, porque la web de
+   práctica falla a ratos; el job solo falla si vuelven a fallar. El resumen sale en la página de la ejecución y el
    informe de Reqnroll con las capturas se publica como artefacto (`reqnroll-report`).
 
 ## Historia
