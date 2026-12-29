@@ -73,3 +73,5 @@ tests/WebShop.Tests/
 - Ramas cortas y PR a `main`; CI en verde antes del merge.
 - CI: job `conventions` (formato + compilación + convenciones) bloquea; job `e2e` corre después
   y también cada día a las 07:00 UTC. El informe HTML de Reqnroll y las capturas de fallos quedan como artefacto.
+- E2E: los escenarios que fallan se repiten **una vez** en el mismo job (la web de práctica falla a ratos);
+  el job solo falla si vuelven a fallar, y el resumen muestra los dos intentos.
